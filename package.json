@@ -1,0 +1,17 @@
+{
+  "name": "load-response-drill",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.23.4" },
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node tooling/assemble.js",
+    "acceptance": "node tooling/browser.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.56.0",
+    "rollup": "3.29.5"
+  }
+}

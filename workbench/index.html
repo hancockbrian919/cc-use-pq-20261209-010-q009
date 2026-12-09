@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>负荷响应演练台</title>
+  <link rel="stylesheet" href="/desk.css">
+  <script type="module" src="/APP_ENTRY"></script>
+</head>
+<body>
+  <header class="brand"><h1>负荷响应演练台</h1><p>合成台账 · 15 分钟负荷窗口</p></header>
+  <main class="desk">
+    <aside class="directory" aria-labelledby="notice-title">
+      <h2 id="notice-title">演练邀约</h2>
+      <form id="filter">
+        <label>邀约搜索 <input name="search" maxlength="60" placeholder="编号、日期或片区"></label>
+        <label>办理进度 <select name="status">
+          <option value="">全部</option><option value="open">未办</option><option value="draft">拟订中</option>
+          <option value="dispatched">已发出</option><option value="settled">已结算</option>
+        </select></label>
+        <button type="submit">查询</button>
+      </form>
+      <div id="results" aria-live="polite"></div>
+      <div id="pagination"></div>
+    </aside>
+    <article>
+      <div id="heading" aria-busy="true"></div>
+      <nav id="stages" aria-label="演练办理">
+        <button data-tab="plan" type="button">调度申报</button>
+        <button data-tab="meter" type="button">站点实测</button>
+        <button data-tab="bill" type="button">结算复核</button>
+        <button data-tab="trace" type="button">日内曲线</button>
+      </nav>
+      <p id="message" role="status"></p>
+      <section id="stage" aria-live="polite"></section>
+    </article>
+  </main>
+</body>
+</html>
