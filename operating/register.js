@@ -32,6 +32,20 @@ const schema = `
     digest TEXT NOT NULL CHECK(length(digest) = 64),
     payload TEXT NOT NULL CHECK(json_valid(payload))
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS urge_deadline (
+    id TEXT PRIMARY KEY REFERENCES case_file(id),
+    deadline TEXT NOT NULL,
+    note TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS urge_pause (
+    id TEXT NOT NULL REFERENCES case_file(id),
+    site TEXT NOT NULL,
+    until TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (id, site)
+  ) STRICT;
 `;
 
 export function openRegister(file, clock = () => new Date()) {
@@ -41,9 +55,22 @@ export function openRegister(file, clock = () => new Date()) {
     database.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000; PRAGMA journal_mode=WAL;');
     const version = database.prepare('PRAGMA user_version').get().user_version;
     if (version === 0) {
-      database.exec('BEGIN IMMEDIATE;' + schema + 'PRAGMA user_version=1; COMMIT;');
+      database.exec('BEGIN IMMEDIATE;' + schema + 'PRAGMA user_version=2; COMMIT;');
+    } else if (version === 1) {
+      // 009 初版账本只有 case_file/receipt；值班屏新增催报截止与站点暂停表。
+      database.exec('BEGIN IMMEDIATE;' +
+        `CREATE TABLE IF NOT EXISTS urge_deadline (
+          id TEXT PRIMARY KEY REFERENCES case_file(id),
+          deadline TEXT NOT NULL, note TEXT NOT NULL, updated_at TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS urge_pause (
+          id TEXT NOT NULL REFERENCES case_file(id),
+          site TEXT NOT NULL, until TEXT NOT NULL, reason TEXT NOT NULL, updated_at TEXT NOT NULL,
+          PRIMARY KEY (id, site)
+        ) STRICT;` +
+        'PRAGMA user_version=2; COMMIT;');
     }
-    if (version !== 0 && version !== 1) throw new Error('账本版本未识别');
+    if (version !== 0 && version !== 1 && version !== 2) throw new Error('账本版本未识别');
     if (database.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw new Error('演练账本损坏');
     if (database.prepare('PRAGMA foreign_key_check').get()) throw new Error('演练回执失去关联');
   } catch (error) {
@@ -59,6 +86,17 @@ export function openRegister(file, clock = () => new Date()) {
     INSERT INTO case_file (id,stage,seq,payload) VALUES (?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET stage=excluded.stage, seq=excluded.seq, payload=excluded.payload
   `);
+  const listDeadlines = database.prepare('SELECT id, deadline, note, updated_at FROM urge_deadline');
+  const listPauses = database.prepare('SELECT id, site, until, reason, updated_at FROM urge_pause');
+  const putDeadline = database.prepare(`
+    INSERT INTO urge_deadline (id,deadline,note,updated_at) VALUES (?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET deadline=excluded.deadline, note=excluded.note, updated_at=excluded.updated_at
+  `);
+  const putPause = database.prepare(`
+    INSERT INTO urge_pause (id,site,until,reason,updated_at) VALUES (?,?,?,?,?)
+    ON CONFLICT(id,site) DO UPDATE SET until=excluded.until, reason=excluded.reason, updated_at=excluded.updated_at
+  `);
+  const deletePause = database.prepare('DELETE FROM urge_pause WHERE id=? AND site=?');
 
   function current(id) {
     findNotice(id);
@@ -104,6 +142,27 @@ export function openRegister(file, clock = () => new Date()) {
     perform,
     stages() {
       return Object.fromEntries(stages.all().map(row => [row.id, row.stage]));
+    },
+    dutySettings() {
+      return {
+        deadlines: Object.fromEntries(listDeadlines.all().map(row => [row.id, {
+          at: row.deadline, note: row.note, updatedAt: row.updated_at,
+        }])),
+        pauses: Object.fromEntries(listPauses.all().map(row => [row.id + ':' + row.site, {
+          until: row.until, reason: row.reason, updatedAt: row.updated_at,
+        }])),
+      };
+    },
+    upsertDeadline(id, value) {
+      putDeadline.run(id, value.deadline, value.note, value.updatedAt);
+      return value;
+    },
+    upsertPause(id, site, value) {
+      putPause.run(id, site, value.until, value.reason, value.updatedAt);
+      return value;
+    },
+    deletePause(id, site) {
+      return deletePause.run(id, site).changes > 0;
     },
     close() {
       database.close();

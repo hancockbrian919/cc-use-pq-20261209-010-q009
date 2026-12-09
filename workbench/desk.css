@@ -77,6 +77,11 @@ td, th { text-align: left; border-bottom: 1px solid var(--line); padding: .35rem
 th { background: #e6eff4; }
 details { margin-block: .65rem; }
 summary { cursor: pointer; }
+.trace-evidence tbody tr.is-focus td { background: #fbe7c6; }
+.brand a.screen-link {
+  float: right; color: #cfeaff; border: 1px solid #4f86a8; border-radius: .35rem;
+  padding: .3rem .7rem; text-decoration: none; font-size: .9rem;
+}
 fieldset { min-width: 0; margin-block: .6rem; border: 1px solid var(--line); border-radius: .25rem; }
 @media (max-width: 46rem) {
   .desk { grid-template-columns: 1fr; padding: .6rem; }

@@ -15,6 +15,8 @@ const panel = document.querySelector('#stage');
 const feedback = document.querySelector('#message');
 let selected;
 let section;
+let focusSlot = null;
+let focusSite = null;
 let active;
 let writing = false;
 let dispose = () => {};
@@ -28,7 +30,10 @@ function stateFromAddress() {
   const address = new URL(location.href);
   const id = address.searchParams.get('notice') ?? 'LX-017';
   const tab = address.searchParams.get('view');
-  return [id, Object.hasOwn(tabs, tab) ? tab : null];
+  const slotRaw = Number(address.searchParams.get('slot'));
+  const slot = Number.isInteger(slotRaw) && slotRaw >= 0 && slotRaw <= 95 ? slotRaw : null;
+  const site = address.searchParams.get('site');
+  return [id, Object.hasOwn(tabs, tab) ? tab : null, slot, /^[A-Z]{4}$/.test(site ?? '') ? site : null];
 }
 
 function navigate(id, tab) {
@@ -37,6 +42,8 @@ function navigate(id, tab) {
   history.pushState(null, '', '?' + query);
   selected = id;
   section = tab;
+  focusSlot = null;
+  focusSite = null;
   message('');
   refresh();
   void browse();
@@ -110,7 +117,7 @@ async function refresh() {
     if (!current()) return;
     describe(payload.notice, payload.progress);
     if (!view) return;
-    const rendered = await view.render({ ...payload, read, write, report, probe });
+    const rendered = await view.render({ ...payload, read, write, report, probe, focusSlot, focusSite });
     if (!current()) return;
     panel.replaceChildren(...rendered.content);
     if (rendered.connect) dispose = rendered.connect();
@@ -127,10 +134,10 @@ stages.addEventListener('click', event => {
   if (tab) navigate(selected, tab);
 });
 addEventListener('popstate', () => {
-  [selected, section] = stateFromAddress();
+  [selected, section, focusSlot, focusSite] = stateFromAddress();
   void refresh();
   void browse();
 });
-[selected, section] = stateFromAddress();
+[selected, section, focusSlot, focusSite] = stateFromAddress();
 void refresh();
 void browse();

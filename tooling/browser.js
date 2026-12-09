@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { browserRun } from './observe.js';
 import { example } from './sample.js';
+import { runDutyObservation } from './duty.js';
 
 export async function openTab(page, tab) {
   await page.locator('[data-tab="' + tab + '"]').click();
@@ -81,13 +82,27 @@ export async function acceptance() {
   const clean = await browserRun({ journey: complete });
   const inline = await browserRun({ mode: 'inline', journey: complete });
   const small = await browserRun({ small: true, seed: example, journey: graph });
+  const duty = await runDutyObservation();
   assert.deepEqual(clean.observed, inline.observed);
   assert.ok(clean.initial.scripts.body < inline.initial.scripts.body);
   assert.ok(clean.all.scripts.count > clean.initial.scripts.count);
   assert.equal(inline.all.scripts.count, inline.initial.scripts.count);
   assert.equal(small.all.scripts.count, small.initial.scripts.count + 1);
   assert.ok(small.all.scripts.body > small.initial.scripts.body);
-  return { clean, inline, small };
+  // 窄屏降速下，日常工作台冷开到第一笔进度可见时，入口脚本响应体不得超过 11 KiB。
+  assert.ok(small.initial.scripts.body <= 11 * 1024,
+    '窄屏冷开脚本响应体 ' + small.initial.scripts.body + ' B 超过 11 KiB');
+  assert.deepEqual(duty.initialOrder, ['LX-018', 'LX-017', 'LX-020', 'LX-021', 'LX-019']);
+  assert.deepEqual(duty.clearedOrder, ['LX-018', 'LX-020', 'LX-021', 'LX-019']);
+  assert.equal(duty.reranked[0], 'LX-019');
+  assert.equal(duty.pinnedSlot, '12:30');
+  assert.deepEqual(duty.evidenceKept, { EAST: true, ROLL: true });
+  assert.match(duty.westEvidenceAfter, /B-WEST-1/);
+  assert.equal(duty.deepLink.selected, '50');
+  assert.match(duty.deepLink.traceEvidence, /B-WEST-1/);
+  assert.equal(duty.historicalContrast.currentEffect, 'effective');
+  assert.equal(duty.historicalContrast.oldEffect, 'historical');
+  return { clean, inline, small, duty };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

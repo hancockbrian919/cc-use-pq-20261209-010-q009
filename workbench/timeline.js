@@ -47,7 +47,7 @@ function draw(canvas, rows, selected, windowStart, windowEnd) {
   ctx.fillText('24:00', width - 42, height - 6);
 }
 
-function interaction(canvas, rows, start, end, range, display) {
+function interaction(canvas, rows, start, end, range, display, initial) {
   const clamp = value => bounded(value, 0, rows.length - 1);
   function change(value) {
     const selected = clamp(value);
@@ -63,18 +63,20 @@ function interaction(canvas, rows, start, end, range, display) {
     const fraction = (event.clientX - rect.left - 16) / Math.max(rect.width - 32, 1);
     change(Math.round(fraction * (rows.length - 1)));
   });
-  change(start);
+  change(initial ?? start);
   return () => resize.disconnect();
 }
 
-export async function render({ read, notice }) {
+export async function render({ read, notice, focusSlot, focusSite }) {
   const { series, start, end, reports, id } = await read('timeline');
   const caption = paragraph('蓝线为合成负荷，棕色为邀约费率，阴影为可办理时段。');
   const canvas = el('canvas', { 'aria-hidden': 'true' });
-  const slider = field('曲线时点', 'slot', { type: 'range', min: 0, max: series.length - 1, value: start });
+  const initial = Number.isInteger(focusSlot) && focusSlot >= 0 && focusSlot < series.length ? focusSlot : start;
+  const slider = field('曲线时点', 'slot', { type: 'range', min: 0, max: series.length - 1, value: initial });
   const position = el('output', { 'aria-live': 'polite', 'data-chart': id });
   const evidence = el('div');
   const range = slider.querySelector('input');
+  let focusApplied = false;
 
   function display(index) {
     const item = series[index];
@@ -82,19 +84,37 @@ export async function render({ read, notice }) {
     position.textContent = time(index) + ' · 基线 ' + number(item.baseline, ' kW') +
       ' · ' + (inWindow ? item.rate + ' 分/kWh' : '邀约之外');
     position.dataset.selected = String(index);
-    const rows = reports.flatMap(station => station.rows.filter(reading => reading.slot === index).map(reading => [
-      notice.plants[station.site].title,
-      reading.promised,
-      number(reading.actual),
-      number(reading.eligible),
-      station.source ?? '待回执',
-    ]));
-    evidence.replaceChildren(rows.length ? table(['站点', '承诺', '实测', '认可', '凭据'], rows, '所选时段实测依据') :
-      paragraph(inWindow ? '该时段尚无正式调度。' : '此时点不属于当前邀约。'));
+    const matched = reports.flatMap(station => station.rows.filter(reading => reading.slot === index).map(reading => ({
+      ...reading, site: station.site, title: notice.plants[station.site].title, source: station.source,
+    })));
+    if (matched.length) {
+      const tableNode = table(['站点', '承诺', '实测', '认可', '凭据'], matched.map(reading => [
+        reading.title,
+        reading.promised,
+        number(reading.actual),
+        number(reading.eligible),
+        reading.source ?? '待回执',
+      ]), '所选时段实测依据');
+      tableNode.classList.add('trace-evidence');
+      tableNode.querySelectorAll('tbody tr').forEach((rowNode, rowIndex) => {
+        const meta = matched[rowIndex];
+        rowNode.dataset.evidenceSite = meta.site;
+        if (focusSite && meta.site === focusSite && index === initial) {
+          rowNode.classList.add('is-focus');
+          if (!focusApplied) {
+            focusApplied = true;
+            requestAnimationFrame(() => rowNode.scrollIntoView({ block: 'nearest' }));
+          }
+        }
+      });
+      evidence.replaceChildren(tableNode);
+    } else {
+      evidence.replaceChildren(paragraph(inWindow ? '该时段尚无正式调度。' : '此时点不属于当前邀约。'));
+    }
   }
 
   const rows = series.map(row => [time(row.quarter), number(row.baseline, ' kW'), row.rate || '—']);
-  display(start);
+  display(initial);
   const jump = button('回到邀约起点', () => {
     range.value = String(start);
     range.dispatchEvent(new Event('input'));
@@ -107,6 +127,6 @@ export async function render({ read, notice }) {
       evidence,
       disclosure('日内数据表', table(['时点', '基线', '费率（分/kWh）'], rows, '日内数据')),
     ],
-    connect: () => interaction(canvas, series, start, end, range, display),
+    connect: () => interaction(canvas, series, start, end, range, display, initial),
   };
 }

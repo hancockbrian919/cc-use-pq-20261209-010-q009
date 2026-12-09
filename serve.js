@@ -8,6 +8,7 @@ import { detail, directory, findNotice, firstNotice } from './operating/notices.
 import { evaluate, summary, actions } from './operating/dispatch.js';
 import { selectStatement, previewSettlement, compareStatements } from './operating/settlement.js';
 import { capacityView, meterView, timelineView } from './operating/views.js';
+import { riskBoard, setUrgeDeadline, setUrgePause, clearUrgePause } from './operating/duty.js';
 
 const home = fileURLToPath(new URL('.', import.meta.url));
 const maxPayload = 80 * 1024;
@@ -71,16 +72,34 @@ async function input(request) {
   return data;
 }
 
-async function service(request, response, route, register) {
+const dutyWrites = {
+  deadline: (register, id, data, at) => setUrgeDeadline(register, id, data, at),
+  'urge-deadline': (register, id, data, at) => setUrgeDeadline(register, id, data, at),
+  pause: (register, id, data, at) => setUrgePause(register, id, data, at),
+  'urge-pause': (register, id, data, at) => setUrgePause(register, id, data, at),
+  'pause-clear': (register, id, data) => clearUrgePause(register, id, data),
+  'urge-pause-clear': (register, id, data) => clearUrgePause(register, id, data),
+};
+
+async function service(request, response, route, register, clock) {
   const { pathname, searchParams } = route;
   const action = pathname.slice('/api/'.length);
   const id = searchParams.get('id') ?? firstNotice;
+  const now = () => (clock ? clock() : new Date());
+  if (request.method === 'GET' && (action === 'board' || action === 'screen')) {
+    return json(response, 200, riskBoard(register, now()));
+  }
   if (request.method === 'GET' && Object.hasOwn(reads, action)) {
     return json(response, 200, reads[action](register, searchParams, id));
   }
   if (request.method === 'POST' && action === 'evaluate') {
     const data = await input(request);
     return json(response, 200, evaluate(findNotice(id), register.current(id), data.stations));
+  }
+  if (request.method === 'POST' && Object.hasOwn(dutyWrites, action)) {
+    const data = await input(request);
+    const result = dutyWrites[action](register, id, data, now().toISOString());
+    return json(response, 200, { ok: true, ...result });
   }
   if (request.method === 'POST' && Object.hasOwn(actions, action)) {
     const result = register.perform(action, id, await input(request));
@@ -97,8 +116,16 @@ const media = {
 
 async function deliverFile(request, response, pathname, assets) {
   requireFact(request.method === 'GET' || request.method === 'HEAD', 'method', '只允许读取页面', 405);
-  const target = pathname === '/' ? '/index.html' : pathname;
-  requireFact(/^\/(index\.html|desk\.css|chunks\/[a-zA-Z0-9-]+\.js)$/.test(target), 'route', '页面不存在', 404);
+  const pages = {
+    '/': '/index.html',
+    '/index.html': '/index.html',
+    '/screen.html': '/screen.html',
+    '/duty.html': '/screen.html',
+    '/board.html': '/screen.html',
+  };
+  const target = pages[pathname] ?? pathname;
+  requireFact(/^\/(index\.html|screen\.html|desk\.css|screen\.css|chunks\/[a-zA-Z0-9-]+\.js)$/.test(target),
+    'route', '页面不存在', 404);
   let bytes;
   try {
     bytes = await readFile(join(assets, target));
@@ -123,7 +150,7 @@ export async function launch({
     try {
       const route = new URL(request.url, 'http://localhost');
       if (route.pathname.startsWith('/api/')) {
-        await service(request, response, route, register);
+        await service(request, response, route, register, clock);
       } else {
         await deliverFile(request, response, route.pathname, assets);
       }

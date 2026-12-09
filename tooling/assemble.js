@@ -6,22 +6,30 @@ import { brotliCompressSync } from 'node:zlib';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
+async function bundleEntry(input, scratch, mode, chunkPrefix) {
+  const graph = await rollup({ input });
+  try {
+    const { output } = await graph.write({
+      dir: join(scratch, 'chunks'),
+      format: 'es',
+      inlineDynamicImports: mode === 'inline' || chunkPrefix === 'screen',
+      chunkFileNames: '[name]-[hash].js',
+      entryFileNames: chunkPrefix === 'screen' ? 'screen-[hash].js' : '[name]-[hash].js',
+    });
+    return output.filter(entry => entry.type === 'chunk');
+  } finally {
+    await graph.close();
+  }
+}
+
 export async function assemble(mode = 'split', destination = join(root, 'dist')) {
   if (!['split', 'inline'].includes(mode)) throw new Error('构建仅支持 split 或 inline');
   const out = resolve(destination);
   await mkdir(dirname(out), { recursive: true });
   const scratch = await mkdtemp(join(dirname(out), '.response-assets-'));
-  let graph;
   try {
-    graph = await rollup({ input: join(root, 'workbench/shell.js') });
-    const { output } = await graph.write({
-      dir: join(scratch, 'chunks'),
-      format: 'es',
-      inlineDynamicImports: mode === 'inline',
-      chunkFileNames: '[name]-[hash].js',
-      entryFileNames: '[name]-[hash].js',
-    });
-    const chunks = output.filter(entry => entry.type === 'chunk').map(entry => ({
+    const shellChunks = await bundleEntry(join(root, 'workbench/shell.js'), scratch, mode, 'shell');
+    const chunks = shellChunks.map(entry => ({
       id: entry.name,
       route: '/chunks/' + entry.fileName,
       entry: entry.isEntry,
@@ -32,13 +40,21 @@ export async function assemble(mode = 'split', destination = join(root, 'dist'))
     const template = await readFile(join(root, 'workbench/index.html'), 'utf8');
     await writeFile(join(scratch, 'index.html'), template.replace('/APP_ENTRY', chunks.find(chunk => chunk.entry).route));
     await copyFile(join(root, 'workbench/desk.css'), join(scratch, 'desk.css'));
+
+    // 值班投屏是独立入口：不进入日常工作台的入口图，保证窄屏冷开脚本体积不被投屏代码拖累。
+    const screenChunks = await bundleEntry(join(root, 'workbench/screen.js'), scratch, mode, 'screen');
+    const screenEntry = screenChunks.find(entry => entry.isEntry);
+    const screenTemplate = await readFile(join(root, 'workbench/screen.html'), 'utf8');
+    await writeFile(join(scratch, 'screen.html'),
+      screenTemplate.replace('/SCREEN_ENTRY', '/chunks/' + screenEntry.fileName));
+    await copyFile(join(root, 'workbench/screen.css'), join(scratch, 'screen.css'));
+
     const manifest = { mode, chunks };
     await writeFile(join(scratch, 'footprint.json'), JSON.stringify(manifest) + '\n');
     await rm(out, { recursive: true, force: true });
     await rename(scratch, out);
     return manifest;
   } finally {
-    await graph?.close();
     await rm(scratch, { recursive: true, force: true });
   }
 }

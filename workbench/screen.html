@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>负荷响应值班屏 · 缺报风险</title>
+  <link rel="stylesheet" href="/screen.css">
+  <script type="module" src="/SCREEN_ENTRY"></script>
+</head>
+<body>
+  <header class="wall-header">
+    <div class="wall-brand">
+      <h1>调度值班屏</h1>
+      <p>邀约缺报风险 · 已发出调度优先 · 催报截止越近越优先</p>
+    </div>
+    <div class="wall-meta">
+      <span id="wall-clock" class="wall-clock" data-clock>--:--:--</span>
+      <span id="live-state" class="live-state" data-live="connecting">正在连接真实账本…</span>
+      <a class="desk-link" href="/index.html" target="_blank" rel="noopener">日常办理端 ↗</a>
+    </div>
+  </header>
+
+  <main class="wall-grid">
+    <section class="queue-panel" aria-labelledby="queue-title">
+      <div class="panel-head">
+        <h2 id="queue-title">缺报风险轮播</h2>
+        <span class="queue-count"><strong id="queue-count" data-queue-count>0</strong> 笔在险 ·
+          <span id="queue-missing" data-queue-missing>0</span> 个缺项 ·
+          <span id="queue-paused" data-queue-paused>0</span> 个交接暂停</span>
+      </div>
+      <div id="spotlight" class="spotlight" aria-label="自动轮播当前风险"></div>
+      <div id="queue" class="queue" role="list" aria-label="风险邀约清单，可上下滚动"></div>
+      <p id="queue-empty" class="queue-empty" hidden>当前没有已发出却缺回执的邀约。</p>
+    </section>
+
+    <section class="pin-panel" aria-labelledby="pin-title">
+      <div class="panel-head">
+        <h2 id="pin-title">固定时段取证</h2>
+        <button id="release-pin" class="release-btn" type="button" hidden>解除固定 · 恢复轮播</button>
+      </div>
+      <div id="pin-dock" class="pin-dock">
+        <div class="pin-empty">
+          <div class="pin-empty-mark">⏱</div>
+          <p>值班员发现异常时，在左侧风险卡上点击 <strong>「固定时段取证」</strong>。</p>
+          <p>固定后可逐时点查看关联站与正式凭据，取证入口直接回到日常办理端的同一笔账与现场时段；其他值班席仍可同时收录、办理。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
